@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Turnify",
+    "slug": "turnify",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.turnify.app",
+      "versionCode": 1
+    },
+    "extra": {
+      "apiBaseUrl": "http://172.17.2.194:8080"
+    }
+  }
+}
