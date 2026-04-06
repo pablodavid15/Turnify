@@ -44,14 +44,15 @@ export async function clearToken() {
 }
 
 async function request(path, options = {}) {
-  const token = await getToken();
+  const { skipAuth = false, ...fetchOptions } = options;
+  const token = skipAuth ? '' : await getToken();
 
   const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
+    ...fetchOptions,
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
+      ...(fetchOptions.headers || {}),
     },
   });
 
@@ -72,13 +73,13 @@ export const api = {
   get(path) {
     return request(`/api${path}`, { method: 'GET' });
   },
-  post(path, body) {
-    return request(`/api${path}`, { method: 'POST', body: JSON.stringify(body || {}) });
+  post(path, body, options = {}) {
+    return request(`/api${path}`, { method: 'POST', body: JSON.stringify(body || {}), ...options });
   },
-  put(path, body) {
-    return request(`/api${path}`, { method: 'PUT', body: JSON.stringify(body || {}) });
+  put(path, body, options = {}) {
+    return request(`/api${path}`, { method: 'PUT', body: JSON.stringify(body || {}), ...options });
   },
-  delete(path) {
-    return request(`/api${path}`, { method: 'DELETE' });
+  delete(path, options = {}) {
+    return request(`/api${path}`, { method: 'DELETE', ...options });
   },
 };

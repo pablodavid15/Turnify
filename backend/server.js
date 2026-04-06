@@ -18,52 +18,70 @@ function logTs() {
 
 const logger = {
   register: (name, email, success = true) => {
-    if (success && VERBOSE_LOGS) {
-      console.log(`✅ [CADASTRO] ${logTs()} | Novo usuário: ${name} <${email}>`);
-    } else {
-      console.warn(`❌ [CADASTRO] ${logTs()} | Falha ao cadastrar: ${email}`);
+    if (success) {
+      if (VERBOSE_LOGS) {
+        console.log(`✅ [CADASTRO] ${logTs()} | Novo usuário: ${name} <${email}>`);
+      }
+      return;
     }
+
+    console.warn(`❌ [CADASTRO] ${logTs()} | Falha ao cadastrar: ${email}`);
   },
   login: (email, success = true, reason = '') => {
-    if (success && VERBOSE_LOGS) {
-      console.log(`🔓 [LOGIN] ${logTs()} | Entrou: ${email}`);
-    } else {
-      console.warn(`⛔ [LOGIN] ${logTs()} | Acesso negado: ${email} | ${reason}`);
+    if (success) {
+      if (VERBOSE_LOGS) {
+        console.log(`🔓 [LOGIN] ${logTs()} | Entrou: ${email}`);
+      }
+      return;
     }
+
+    console.warn(`⛔ [LOGIN] ${logTs()} | Acesso negado: ${email} | ${reason}`);
   },
   logout: (email) => {
     if (VERBOSE_LOGS) console.log(`🔒 [LOGOUT] ${logTs()} | Saiu: ${email}`);
   },
   groupCreate: (groupName, groupCode, success = true) => {
-    if (success && VERBOSE_LOGS) {
-      console.log(`👥 [GRUPO] ${logTs()} | ➕ Criado: ${groupName} (${groupCode})`);
-    } else {
-      console.warn(`❌ [GRUPO] ${logTs()} | Falha ao criar grupo`);
+    if (success) {
+      if (VERBOSE_LOGS) {
+        console.log(`👥 [GRUPO] ${logTs()} | ➕ Criado: ${groupName} (${groupCode})`);
+      }
+      return;
     }
+
+    console.warn(`❌ [GRUPO] ${logTs()} | Falha ao criar grupo`);
   },
   groupJoin: (email, groupCode, success = true) => {
-    if (success && VERBOSE_LOGS) {
-      console.log(`👥 [GRUPO] ${logTs()} | 🔓 ${email} entrou no grupo (${groupCode})`);
-    } else {
-      console.warn(`❌ [GRUPO] ${logTs()} | Falha ao entrar no grupo: ${groupCode}`);
+    if (success) {
+      if (VERBOSE_LOGS) {
+        console.log(`👥 [GRUPO] ${logTs()} | 🔓 ${email} entrou no grupo (${groupCode})`);
+      }
+      return;
     }
+
+    console.warn(`❌ [GRUPO] ${logTs()} | Falha ao entrar no grupo: ${groupCode}`);
   },
   roleCreate: (name, emoji, success = true) => {
-    if (success && VERBOSE_LOGS) {
-      console.log(`🎪 [FUNÇÃO] ${logTs()} | ➕ Criada: ${emoji} ${name}`);
-    } else {
-      console.warn(`❌ [FUNÇÃO] ${logTs()} | Falha ao criar função: ${name}`);
+    if (success) {
+      if (VERBOSE_LOGS) {
+        console.log(`🎪 [FUNÇÃO] ${logTs()} | ➕ Criada: ${emoji} ${name}`);
+      }
+      return;
     }
+
+    console.warn(`❌ [FUNÇÃO] ${logTs()} | Falha ao criar função: ${name}`);
   },
   roleDelete: (name, emoji) => {
     if (VERBOSE_LOGS) console.log(`🎪 [FUNÇÃO] ${logTs()} | 🗑️ Deletada: ${emoji} ${name}`);
   },
   scheduleCreate: (date, shift, roleName, userName, success = true) => {
-    if (success && VERBOSE_LOGS) {
-      console.log(`📅 [ESCALA] ${logTs()} | ➕ Criada: ${date} | ${shift} | ${roleName} > ${userName}`);
-    } else {
-      console.warn(`❌ [ESCALA] ${logTs()} | Falha ao criar escala`);
+    if (success) {
+      if (VERBOSE_LOGS) {
+        console.log(`📅 [ESCALA] ${logTs()} | ➕ Criada: ${date} | ${shift} | ${roleName} > ${userName}`);
+      }
+      return;
     }
+
+    console.warn(`❌ [ESCALA] ${logTs()} | Falha ao criar escala`);
   },
   scheduleDelete: (date, shift, roleName) => {
     if (VERBOSE_LOGS) console.log(`📅 [ESCALA] ${logTs()} | 🗑️ Deletada: ${date} | ${shift} | ${roleName}`);
@@ -73,11 +91,14 @@ const logger = {
     if (VERBOSE_LOGS) console.log(`📍 [DISPONIBILIDADE] ${logTs()} | ${emoji} ${email}: ${availability}`);
   },
   profileUpdate: (email, fields, success = true) => {
-    if (success && VERBOSE_LOGS) {
-      console.log(`💾 [PERFIL] ${logTs()} | ✏️ Atualizado: ${email} | ${fields}`);
-    } else {
-      console.warn(`❌ [PERFIL] ${logTs()} | Falha ao atualizar perfil: ${email}`);
+    if (success) {
+      if (VERBOSE_LOGS) {
+        console.log(`💾 [PERFIL] ${logTs()} | ✏️ Atualizado: ${email} | ${fields}`);
+      }
+      return;
     }
+
+    console.warn(`❌ [PERFIL] ${logTs()} | Falha ao atualizar perfil: ${email}`);
   },
   error: (context, message) => {
     console.error(`📕 [ERRO:${context}] ${logTs()} | ${message}`);
@@ -131,6 +152,14 @@ const membershipSchema = new mongoose.Schema(
       enum: ['available', 'maybe', 'unavailable'],
       default: 'maybe',
     },
+    availabilityBySchedule: {
+      type: Map,
+      of: {
+        type: String,
+        enum: ['available', 'maybe', 'unavailable'],
+      },
+      default: {},
+    },
   },
   { timestamps: true }
 );
@@ -183,10 +212,43 @@ function isObjectId(value) {
   return mongoose.Types.ObjectId.isValid(String(value || ''));
 }
 
+function escapeRegex(value = '') {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function createToken() {
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
   return { token, expiresAt };
+}
+
+async function generateUniqueGroupCode(length = 6) {
+  const attempts = 12;
+
+  for (let i = 0; i < attempts; i += 1) {
+    const code = crypto.randomBytes(8).toString('hex').toUpperCase().slice(0, length);
+    const exists = await Group.exists({ code });
+    if (!exists) {
+      return code;
+    }
+  }
+
+  throw new Error('Falha ao gerar código único de grupo');
+}
+
+function getMemberScheduleAvailability(member, scheduleId) {
+  if (!member) return 'unavailable';
+
+  const bySchedule = member.availabilityBySchedule;
+  let specific = null;
+
+  if (bySchedule && typeof bySchedule.get === 'function') {
+    specific = bySchedule.get(String(scheduleId));
+  } else if (bySchedule && typeof bySchedule === 'object') {
+    specific = bySchedule[String(scheduleId)];
+  }
+
+  return specific || member.availability || 'unavailable';
 }
 
 function getLocalIpAddresses() {
@@ -275,27 +337,34 @@ app.post('/api/auth/register', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
+    const identifier = String(email || '').trim();
 
-    if (!email || !password) {
+    if (!identifier || !password) {
       logger.warn('LOGIN', 'Email ou senha faltando');
       return res.status(400).json({ error: 'Email e senha obrigatórios' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = identifier.toLowerCase();
+    const safeLoginRegex = new RegExp(`^${escapeRegex(identifier)}$`, 'i');
+
+    const user = await User.findOne({
+      $or: [{ email: normalizedEmail }, { name: safeLoginRegex }],
+    });
+
     if (!user) {
-      logger.login(email, false, 'email não encontrado');
+      logger.login(identifier, false, 'usuário não encontrado');
       return res.status(401).json({ error: 'Email ou senha inválidos' });
     }
 
     const isValid = await bcrypt.compare(password, user.passwordHash);
     if (!isValid) {
-      logger.login(email, false, 'senha inválida');
+      logger.login(identifier, false, 'senha inválida');
       return res.status(401).json({ error: 'Email ou senha inválidos' });
     }
 
     const { token, expiresAt } = createToken();
     await AuthToken.create({ token, userId: user._id, expiresAt });
-    logger.login(email, true);
+    logger.login(user.email, true);
 
     res.json({
       token,
@@ -304,6 +373,39 @@ app.post('/api/auth/login', async (req, res) => {
   } catch (err) {
     logger.error('LOGIN', err.message);
     res.status(500).json({ error: 'Erro ao efetuar login' });
+  }
+});
+
+app.post('/api/auth/forgot-password', async (req, res) => {
+  try {
+    const { email, newPassword, confirmPassword } = req.body;
+
+    if (!email || !newPassword || !confirmPassword) {
+      logger.warn('RECUPERAR_SENHA', 'Dados incompletos');
+      return res.status(400).json({ error: 'E-mail, nova senha e confirmação são obrigatórios' });
+    }
+
+    if (newPassword !== confirmPassword) {
+      logger.warn('RECUPERAR_SENHA', 'Senha e confirmação diferentes');
+      return res.status(400).json({ error: 'A confirmação da senha não confere' });
+    }
+
+    const normalizedEmail = String(email).toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user) {
+      logger.warn('RECUPERAR_SENHA', `E-mail não encontrado: ${normalizedEmail}`);
+      return res.status(404).json({ error: 'E-mail não encontrado' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    user.passwordHash = passwordHash;
+    await user.save();
+
+    logger.success('RECUPERAR_SENHA', `Senha redefinida para ${normalizedEmail}`);
+    res.json({ message: 'Senha redefinida com sucesso' });
+  } catch (err) {
+    logger.error('RECUPERAR_SENHA', err.message);
+    res.status(500).json({ error: 'Erro ao redefinir senha' });
   }
 });
 
@@ -316,7 +418,7 @@ app.post('/api/groups/create', authMiddleware, async (req, res) => {
       return res.status(400).json({ error: 'Nome do grupo obrigatório' });
     }
 
-    const code = crypto.randomBytes(6).toString('hex').toUpperCase().slice(0, 8);
+    const code = await generateUniqueGroupCode(6);
     const group = await Group.create({
       name: groupName.trim(),
       code,
@@ -425,11 +527,33 @@ app.get('/api/group/me', authMiddleware, async (req, res) => {
         currentGroupId: req.user.currentGroupId,
       },
       group: group ? { id: group._id, name: group.name, code: group.code } : null,
-      membership: membership ? { role: membership.role, availability: membership.availability } : null,
+      membership: membership
+        ? {
+            role: membership.role,
+            availability: membership.availability,
+            availabilityBySchedule: membership.availabilityBySchedule || {},
+          }
+        : null,
     });
   } catch (err) {
     logger.error('GetMe', err);
     res.status(500).json({ error: 'Erro ao buscar dados do usuário' });
+  }
+});
+
+app.get('/api/group/:id/members', async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id).populate('members.user');
+    if (!group) return res.status(404).json({ error: 'Grupo não encontrado' });
+    const members = group.members.map((m) => ({
+      _id: m.user._id,
+      name: m.user.name,
+      role: m.user.role, // admin ou membro
+      funcao: m.funcao // função cadastrada, se houver
+    }));
+    res.json(members);
+  } catch (err) {
+    res.status(500).json({ error: 'Erro ao buscar membros' });
   }
 });
 
@@ -450,6 +574,7 @@ app.get('/api/group/users', authMiddleware, async (req, res) => {
       email: m.userId.email,
       role: m.role,
       availability: m.availability,
+      availabilityBySchedule: m.availabilityBySchedule || {},
     }));
 
     logger.success('GetGroupUsers', { groupId, userCount: users.length });
@@ -462,7 +587,7 @@ app.get('/api/group/users', authMiddleware, async (req, res) => {
 
 app.put('/api/group/me/availability', authMiddleware, async (req, res) => {
   try {
-    const { availability } = req.body;
+    const { availability, scheduleId } = req.body;
     const groupId = req.user.currentGroupId;
 
     if (!['available', 'maybe', 'unavailable'].includes(availability)) {
@@ -475,11 +600,24 @@ app.put('/api/group/me/availability', authMiddleware, async (req, res) => {
       return res.status(400).json({ error: 'Nenhum grupo selecionado' });
     }
 
-    const membership = await Membership.findOneAndUpdate(
-      { userId: req.user._id, groupId },
-      { availability },
-      { new: true }
-    );
+    if (scheduleId && !isObjectId(scheduleId)) {
+      logger.warn('DISPONIBILIDADE', `ScheduleId inválido: ${scheduleId}`);
+      return res.status(400).json({ error: 'ScheduleId inválido' });
+    }
+
+    if (scheduleId) {
+      const schedule = await Schedule.findOne({ _id: scheduleId, groupId }).select('_id');
+      if (!schedule) {
+        logger.warn('DISPONIBILIDADE', 'Escala não encontrada para atualizar disponibilidade');
+        return res.status(404).json({ error: 'Escala não encontrada' });
+      }
+    }
+
+    const update = scheduleId
+      ? { $set: { [`availabilityBySchedule.${String(scheduleId)}`]: availability } }
+      : { availability };
+
+    const membership = await Membership.findOneAndUpdate({ userId: req.user._id, groupId }, update, { new: true });
 
     if (!membership) {
       logger.warn('DISPONIBILIDADE', 'Membership não encontrada');
@@ -487,7 +625,10 @@ app.put('/api/group/me/availability', authMiddleware, async (req, res) => {
     }
 
     logger.availabilityUpdate(req.user.email, availability);
-    res.json({ availability: membership.availability });
+    res.json({
+      availability: scheduleId ? getMemberScheduleAvailability(membership, scheduleId) : membership.availability,
+      scheduleId: scheduleId || null,
+    });
   } catch (err) {
     logger.error('DISPONIBILIDADE', err.message);
     res.status(500).json({ error: 'Erro ao atualizar disponibilidade' });
@@ -695,6 +836,16 @@ app.get('/api/schedules', authMiddleware, async (req, res) => {
       .populate('assignedUserId', 'name email')
       .sort({ eventDate: 1, shift: 1 });
 
+    const assignedUserIds = Array.from(
+      new Set(schedules.map((s) => String(s.assignedUserId?._id || s.assignedUserId || '')).filter(Boolean))
+    );
+
+    const memberships = assignedUserIds.length
+      ? await Membership.find({ groupId, userId: { $in: assignedUserIds } }).select('userId availability availabilityBySchedule')
+      : [];
+
+    const membershipByUserId = new Map(memberships.map((m) => [String(m.userId), m]));
+
     logger.success('GetSchedules', { groupId, scheduleCount: schedules.length });
 
     res.json({
@@ -704,6 +855,10 @@ app.get('/api/schedules', authMiddleware, async (req, res) => {
         shift: s.shift,
         role: s.roleId,
         assignedUser: s.assignedUserId,
+        assignedUserAvailability: getMemberScheduleAvailability(
+          membershipByUserId.get(String(s.assignedUserId?._id || s.assignedUserId || '')),
+          s._id
+        ),
         serviceName: s.serviceName,
         notes: s.notes,
         musicPhotoUrl: s.musicPhotoUrl,

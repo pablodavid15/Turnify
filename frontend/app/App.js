@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Calendar } from 'react-native-calendars';
 import {
   ActivityIndicator,
   ScrollView,
@@ -31,6 +32,58 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: 'transparent',
+  },
+  padding: {
+    padding: 16,
+    paddingBottom: 28,
+  },
+  authScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  authCard: {
+    backgroundColor: 'rgba(2, 8, 23, 0.82)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#1e2b43',
+    padding: 18,
+    shadowColor: '#020617',
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  authTitle: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#f8fafc',
+    marginBottom: 6,
+  },
+  authSubtitle: {
+    fontSize: 14,
+    color: '#cbd5e1',
+    marginBottom: 16,
+  },
+  header: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#f1f5f9',
+    marginBottom: 12,
+  },
+  input: {
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    color: '#e2e8f0',
+    fontSize: 15,
+    marginBottom: 12,
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   inputWithToggle: {
     flex: 1,
@@ -208,6 +261,8 @@ export default function App() {
   const [registerPassword, setRegisterPassword] = useState('');
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotPassword, setForgotPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
   const [groupAction, setGroupAction] = useState(null);
   const [groupName, setGroupName] = useState('');
   const [groupCode, setGroupCode] = useState('');
@@ -216,6 +271,7 @@ export default function App() {
   const [roles, setRoles] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [selectedScheduleDate, setSelectedScheduleDate] = useState(null);
+  const [selectedAvailabilityScheduleId, setSelectedAvailabilityScheduleId] = useState('');
   const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [showScheduleDetail, setShowScheduleDetail] = useState(false);
   const [showNewScheduleForm, setShowNewScheduleForm] = useState(false);
@@ -285,6 +341,20 @@ export default function App() {
     }
   }, [groupUsers, newScheduleAssignedUserId]);
 
+  useEffect(() => {
+    if (!selectedScheduleDate) {
+      setSelectedAvailabilityScheduleId('');
+      return;
+    }
+
+    const schedulesOnDate = schedules.filter((s) => s.eventDate === selectedScheduleDate);
+    const hasCurrent = schedulesOnDate.some((s) => s.id === selectedAvailabilityScheduleId);
+
+    if (!hasCurrent) {
+      setSelectedAvailabilityScheduleId(schedulesOnDate[0]?.id || '');
+    }
+  }, [schedules, selectedScheduleDate, selectedAvailabilityScheduleId]);
+
   const resetSessionAndGoToLogin = async () => {
     await clearToken();
     api.setToken('');
@@ -322,6 +392,8 @@ export default function App() {
     setRegisterPassword('');
     setShowRegisterPassword(false);
     setForgotEmail('');
+    setForgotPassword('');
+    setForgotConfirmPassword('');
     setTab(TABS.SALA);
     setAuthMode('login');
   };
@@ -405,7 +477,7 @@ export default function App() {
       const result = await api.post('/auth/login', {
         email: loginEmail,
         password: loginPassword,
-      });
+      }, { skipAuth: true });
       await setToken(result.token);
       api.setToken(result.token);
       setUser(result.user);
@@ -413,7 +485,7 @@ export default function App() {
       setLoginPassword('');
       setAuthMode('login');
       if (!result.user.currentGroupId) {
-        setGroupAction('choice');
+        setGroupAction(null);
       }
       await refreshData();
     } catch (err) {
@@ -435,7 +507,7 @@ export default function App() {
         name: registerName,
         email: registerEmail,
         password: registerPassword,
-      });
+      }, { skipAuth: true });
       Alert.alert('Sucesso', 'Cadastro realizado! Faça login agora.');
       setRegisterName('');
       setRegisterEmail('');
@@ -449,14 +521,33 @@ export default function App() {
   };
 
   const handleForgotPassword = async () => {
-    if (!forgotEmail.trim()) {
-      Alert.alert('Ação necessária', 'Informe seu e-mail para recuperar a senha');
+    if (!forgotEmail.trim() || !forgotPassword.trim() || !forgotConfirmPassword.trim()) {
+      Alert.alert('Ação necessária', 'E-mail, nova senha e confirmação são obrigatórios');
       return;
     }
 
-    Alert.alert('Recuperação de senha', 'Solicitação recebida. Fale com o administrador para redefinir a senha.');
-    setForgotEmail('');
-    setAuthMode('login');
+    if (forgotPassword !== forgotConfirmPassword) {
+      Alert.alert('Ação necessária', 'A confirmação da senha não confere');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await api.post('/auth/forgot-password', {
+        email: forgotEmail,
+        newPassword: forgotPassword,
+        confirmPassword: forgotConfirmPassword,
+      }, { skipAuth: true });
+      Alert.alert('Sucesso', 'Senha redefinida. Faça login com a nova senha.');
+      setForgotEmail('');
+      setForgotPassword('');
+      setForgotConfirmPassword('');
+      setAuthMode('login');
+    } catch (err) {
+      Alert.alert('Erro', err.message || 'Falha ao redefinir senha');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleCreateGroup = async () => {
@@ -608,7 +699,13 @@ export default function App() {
       await refreshData();
       Alert.alert('Sucesso', role === 'admin' ? 'Usuário promovido a admin' : 'Usuário voltou para membro');
     } catch (err) {
-      Alert.alert('Erro', err.message || 'Falha ao atualizar papel do usuário');
+      let msg = 'Falha ao atualizar papel do usuário';
+      if (err.response && err.response.data && err.response.data.error) {
+        msg = err.response.data.error;
+      } else if (err.message) {
+        msg = err.message;
+      }
+      Alert.alert('Erro', msg);
     }
   };
 
@@ -618,6 +715,20 @@ export default function App() {
       await refreshData();
     } catch (err) {
       Alert.alert('Erro', err.message || 'Falha ao atualizar disponibilidade');
+    }
+  };
+
+  const handleSetMyAvailabilityForSchedule = async (scheduleId, availability) => {
+    if (!scheduleId) {
+      Alert.alert('Ação necessária', 'Selecione uma escala para atualizar a disponibilidade');
+      return;
+    }
+
+    try {
+      await api.put('/group/me/availability', { scheduleId, availability });
+      await refreshData();
+    } catch (err) {
+      Alert.alert('Erro', err.message || 'Falha ao atualizar disponibilidade da escala');
     }
   };
 
@@ -678,7 +789,7 @@ export default function App() {
               <View style={styles.authCard}>
                 {authMode === 'login' && (
                   <>
-                    <Text style={styles.authTitle}>Portal do Cliente</Text>
+                    <Text style={styles.authTitle}>Turnify</Text>
                     <Text style={styles.authSubtitle}>Acesse sua conta para continuar</Text>
 
                     <TextInput
@@ -772,11 +883,11 @@ export default function App() {
                 {authMode === 'forgot' && (
                   <>
                     <Text style={styles.authTitle}>Recuperar Senha</Text>
-                    <Text style={styles.authSubtitle}>Informe seu e-mail para recuperar o acesso</Text>
+                    <Text style={styles.authSubtitle}>Informe seu e-mail e defina a nova senha.</Text>
 
                     <TextInput
                       style={styles.input}
-                      placeholder="Seu e-mail"
+                      placeholder="E-mail"
                       placeholderTextColor="#7c8aa3"
                       value={forgotEmail}
                       onChangeText={setForgotEmail}
@@ -785,8 +896,28 @@ export default function App() {
                       autoCapitalize="none"
                     />
 
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Nova senha"
+                      placeholderTextColor="#7c8aa3"
+                      value={forgotPassword}
+                      onChangeText={setForgotPassword}
+                      secureTextEntry
+                      editable={!submitting}
+                    />
+
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Confirmar nova senha"
+                      placeholderTextColor="#7c8aa3"
+                      value={forgotConfirmPassword}
+                      onChangeText={setForgotConfirmPassword}
+                      secureTextEntry
+                      editable={!submitting}
+                    />
+
                     <TouchableOpacity style={styles.button} onPress={handleForgotPassword} disabled={submitting}>
-                      <Text style={styles.buttonText}>Enviar recuperação</Text>
+                      {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Redefinir senha</Text>}
                     </TouchableOpacity>
                     <TouchableOpacity style={[styles.button, styles.buttonSecondary]} onPress={() => setAuthMode('login')} disabled={submitting}>
                       <Text style={styles.buttonText}>← Voltar para login</Text>
@@ -806,66 +937,70 @@ export default function App() {
       <SafeAreaProvider>
         <LinearGradient colors={['#05070d', '#0b1220', '#111827']} style={styles.gradientBackground}>
           <SafeAreaView style={styles.container}>
-            <ScrollView contentContainerStyle={[styles.padding, { flexGrow: 1 }]}>
-          {!groupAction ? (
-            <>
-              <Text style={styles.header}>👥 Selecione uma ação</Text>
-              <TouchableOpacity style={styles.button} onPress={() => setGroupAction('create')}>
-                <Text style={styles.buttonText}>➕ Criar Grupo</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.button, styles.buttonSecondary]} onPress={() => setGroupAction('join')}>
-                <Text style={styles.buttonText}>🔓 Entrar em Grupo</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.button, styles.buttonSecondary]}
-                onPress={handleLogout}
-              >
-                <Text style={styles.buttonText}>🚪 Sair</Text>
-              </TouchableOpacity>
-            </>
-          ) : groupAction === 'create' ? (
-            <>
-              <Text style={styles.header}>✨ Novo Grupo</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Nome do grupo"
-                value={groupName}
-                onChangeText={setGroupName}
-                editable={!submitting}
-              />
-              <TouchableOpacity style={styles.button} onPress={handleCreateGroup} disabled={submitting}>
-                {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>✅ Criar</Text>}
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.button, styles.buttonSecondary]}
-                onPress={() => setGroupAction(null)}
-                disabled={submitting}
-              >
-                <Text style={styles.buttonText}>← Voltar</Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <>
-              <Text style={styles.header}>🔑 Código do Grupo</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Digite o código (ex: ABC12345)"
-                value={groupCode}
-                onChangeText={(v) => setGroupCode(v.toUpperCase())}
-                editable={!submitting}
-              />
-              <TouchableOpacity style={styles.button} onPress={handleJoinGroup} disabled={submitting}>
-                {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>🚀 Entrar</Text>}
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.button, styles.buttonSecondary]}
-                onPress={() => setGroupAction(null)}
-                disabled={submitting}
-              >
-                <Text style={styles.buttonText}>← Voltar</Text>
-              </TouchableOpacity>
-            </>
-          )}
+            <ScrollView contentContainerStyle={[styles.padding, styles.authScroll]}>
+              <View style={styles.authCard}>
+                {!groupAction ? (
+                  <>
+                    <Text style={styles.authTitle}>👥 Grupo</Text>
+                    <Text style={styles.authSubtitle}>Escolha se deseja criar um grupo novo ou entrar com código.</Text>
+                    <TouchableOpacity style={styles.button} onPress={() => setGroupAction('create')}>
+                      <Text style={styles.buttonText}>➕ Criar Grupo</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.button, styles.buttonSecondary]} onPress={() => setGroupAction('join')}>
+                      <Text style={styles.buttonText}>🔓 Entrar em Grupo</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.button, styles.buttonSecondary]} onPress={handleLogout}>
+                      <Text style={styles.buttonText}>🚪 Sair</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : groupAction === 'create' ? (
+                  <>
+                    <Text style={styles.authTitle}>✨ Novo Grupo</Text>
+                    <Text style={styles.authSubtitle}>Digite um nome para criar seu grupo.</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Nome do grupo"
+                      placeholderTextColor="#7c8aa3"
+                      value={groupName}
+                      onChangeText={setGroupName}
+                      editable={!submitting}
+                    />
+                    <TouchableOpacity style={styles.button} onPress={handleCreateGroup} disabled={submitting}>
+                      {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>✅ Criar</Text>}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.button, styles.buttonSecondary]}
+                      onPress={() => setGroupAction(null)}
+                      disabled={submitting}
+                    >
+                      <Text style={styles.buttonText}>← Voltar</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.authTitle}>🔑 Entrar no Grupo</Text>
+                    <Text style={styles.authSubtitle}>Informe o código do grupo para participar.</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Digite o código (ex: A1B2C3)"
+                      placeholderTextColor="#7c8aa3"
+                      value={groupCode}
+                      onChangeText={(v) => setGroupCode(v.toUpperCase())}
+                      editable={!submitting}
+                    />
+                    <TouchableOpacity style={styles.button} onPress={handleJoinGroup} disabled={submitting}>
+                      {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>🚀 Entrar</Text>}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.button, styles.buttonSecondary]}
+                      onPress={() => setGroupAction(null)}
+                      disabled={submitting}
+                    >
+                      <Text style={styles.buttonText}>← Voltar</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+              </View>
             </ScrollView>
           </SafeAreaView>
         </LinearGradient>
@@ -885,9 +1020,27 @@ export default function App() {
   };
 
   const findAvailabilityBySchedule = (schedule) => {
+    if (schedule?.assignedUserAvailability) {
+      return schedule.assignedUserAvailability;
+    }
+
     const assignedId = String(schedule?.assignedUser?.id || schedule?.assignedUser?._id || '');
     const member = groupUsers.find((u) => String(u.id) === assignedId);
     return member?.availability || 'unavailable';
+  };
+
+  const getScheduleAvailabilityFromMembership = (scheduleId) => {
+    const key = String(scheduleId || '');
+    if (!key) {
+      return membership?.availability || 'maybe';
+    }
+
+    const bySchedule = membership?.availabilityBySchedule;
+    if (bySchedule && typeof bySchedule.get === 'function') {
+      return bySchedule.get(key) || membership?.availability || 'maybe';
+    }
+
+    return bySchedule?.[key] || membership?.availability || 'maybe';
   };
 
   const formatDateBR = (dateString) => {
@@ -920,6 +1073,8 @@ export default function App() {
   const filteredSchedules = selectedScheduleDate
     ? schedules.filter((s) => s.eventDate === selectedScheduleDate)
     : [];
+  const selectedAvailabilitySchedule = filteredSchedules.find((s) => s.id === selectedAvailabilityScheduleId) || null;
+  const myAvailabilityForSelectedSchedule = getScheduleAvailabilityFromMembership(selectedAvailabilitySchedule?.id);
   const mySchedules = schedules.filter((s) => {
     const assignedId = String(s?.assignedUser?.id || s?.assignedUser?._id || '');
     return assignedId && assignedId === String(user?.id || user?._id || '');
@@ -945,115 +1100,95 @@ export default function App() {
               <Text style={{ fontSize: 16, fontWeight: '600', color: '#e5e7eb', marginBottom: 16 }}>
                 {membership?.role === 'admin' ? '👮 Administrador' : '👤 Membro'}
               </Text>
-              <Text style={styles.cardSubtitle}>Disponibilidade</Text>
-              <Text
-                style={[
-                  styles.badge,
-                  membership?.availability === 'available'
-                    ? styles.badgeGreen
-                    : membership?.availability === 'maybe'
-                    ? styles.badgeYellow
-                    : styles.badgeRed,
-                ]}
-              >
-                {membership?.availability === 'available'
-                  ? '✅ Disponível'
-                  : membership?.availability === 'maybe'
-                  ? '❓ Talvez'
-                  : '❌ Indisponível'}
-              </Text>
-
-              <Text style={[styles.cardSubtitle, { marginTop: 12 }]}>Atualizar minha disponibilidade</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 }}>
-                <TouchableOpacity
-                  style={[
-                    styles.dateButton,
-                    { marginBottom: 8 },
-                    membership?.availability === 'available' && styles.badgeGreen,
-                  ]}
-                  onPress={() => handleSetMyAvailability('available')}
-                >
-                  <Text
-                    style={[
-                      styles.dateButtonText,
-                      membership?.availability === 'available' && { color: '#fff' },
-                    ]}
-                  >
-                    ✅ Disponível
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.dateButton,
-                    { marginBottom: 8 },
-                    membership?.availability === 'maybe' && styles.badgeYellow,
-                  ]}
-                  onPress={() => handleSetMyAvailability('maybe')}
-                >
-                  <Text
-                    style={[
-                      styles.dateButtonText,
-                      membership?.availability === 'maybe' && { color: '#fff' },
-                    ]}
-                  >
-                    ❓ Talvez
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.dateButton,
-                    { marginBottom: 8 },
-                    membership?.availability === 'unavailable' && styles.badgeRed,
-                  ]}
-                  onPress={() => handleSetMyAvailability('unavailable')}
-                >
-                  <Text
-                    style={[
-                      styles.dateButtonText,
-                      membership?.availability === 'unavailable' && { color: '#fff' },
-                    ]}
-                  >
-                    ❌ Indisponível
-                  </Text>
-                </TouchableOpacity>
-              </View>
             </View>
 
             <Text style={[styles.header, { marginTop: 20 }]}>👨‍👩‍👧‍👦 Membros ({groupUsers.length})</Text>
-            {groupUsers.map((member) => (
-              <View key={member.id} style={styles.card}>
-                <View style={styles.flexRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>{member.name}</Text>
-                    <Text style={styles.cardSubtitle}>{member.email}</Text>
-                    <Text
-                      style={[
-                        styles.badge,
-                        member.role === 'admin' ? styles.badgeGreen : styles.badgeYellow,
-                      ]}
-                    >
-                      {member.role === 'admin' ? '👮 Admin' : '👤 Membro'}
+            {groupUsers.map((member, idx) => (
+              <View
+                key={member._id || member.id || idx}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  marginBottom: 14,
+                  backgroundColor: '#1a2236',
+                  borderRadius: 12,
+                  paddingVertical: 12,
+                  paddingHorizontal: 18,
+                  shadowColor: '#000',
+                  shadowOpacity: 0.10,
+                  shadowRadius: 6,
+                  shadowOffset: { width: 0, height: 2 },
+                  justifyContent: 'space-between',
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={{
+                    width: 36, height: 36, borderRadius: 18, backgroundColor: '#232b44',
+                    alignItems: 'center', justifyContent: 'center', marginRight: 14,
+                  }}>
+                    <Text style={{ color: '#60a5fa', fontWeight: 'bold', fontSize: 18 }}>
+                      {member.name?.[0]?.toUpperCase() || 'U'}
                     </Text>
-
-                    {membership?.role === 'admin' && member.id !== user?.id && (
-                      <TouchableOpacity
-                        style={[
-                          styles.button,
-                          { marginTop: 10, paddingVertical: 10 },
-                          member.role === 'admin' ? styles.buttonSecondary : styles.button,
-                        ]}
-                        onPress={() => handleUpdateUserRole(member.id, member.role === 'admin' ? 'member' : 'admin')}
-                      >
-                        <Text style={styles.buttonText}>
-                          {member.role === 'admin' ? 'Remover admin' : 'Tornar admin'}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
                   </View>
-                  <Text style={{ fontSize: 24 }}>
-                    {member.availability === 'available' ? '✅' : member.availability === 'maybe' ? '❓' : '❌'}
-                  </Text>
+                  <View>
+                    <Text style={{ fontWeight: 'bold', fontSize: 16, color: '#f1f5f9', marginBottom: 2 }}>
+                      {member.name}
+                    </Text>
+                    <View
+                      style={{
+                        backgroundColor: member.role === 'admin' ? '#ef4444' : '#2563eb',
+                        borderRadius: 8,
+                        paddingHorizontal: 12,
+                        paddingVertical: 2,
+                        alignSelf: 'flex-start',
+                        marginTop: 2,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: '#fff',
+                          fontWeight: '700',
+                          fontSize: 13,
+                          fontStyle: member.role === 'admin' ? 'normal' : 'italic',
+                          letterSpacing: 0.2,
+                        }}
+                      >
+                        {member.role === 'admin' ? 'Admin' : member.funcao || 'Membro'}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
+                {/* Botão Tornar Admin */}
+                {/* Botão Tornar Admin */}
+                {membership?.role === 'admin' && member.role !== 'admin' && (member._id || member.id) && (
+                  <TouchableOpacity
+                    style={{
+                      backgroundColor: '#0f62fe',
+                      borderRadius: 8,
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      marginLeft: 10,
+                    }}
+                    onPress={() => handleUpdateUserRole(member._id || member.id, 'admin')}
+                  >
+                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Tornar Admin</Text>
+                  </TouchableOpacity>
+                )}
+                {/* Botão Tornar Membro */}
+                {membership?.role === 'admin' && member.role === 'admin' && (member._id || member.id) && (member._id || member.id) !== (user?._id || user?.id) && (
+                  <TouchableOpacity
+                    style={{
+                      backgroundColor: '#334155',
+                      borderRadius: 8,
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      marginLeft: 10,
+                    }}
+                    onPress={() => handleUpdateUserRole(member._id || member.id, 'member')}
+                  >
+                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Tornar Membro</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ))}
           </>
@@ -1099,7 +1234,7 @@ export default function App() {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
               {roles.map((role, index) => (
                 <View
-                  key={role.id}
+                  key={role.id || role._id || index}
                   style={{
                     width: '48%',
                     marginRight: index % 2 === 0 ? '4%' : 0,
@@ -1128,60 +1263,24 @@ export default function App() {
           <>
             <Text style={styles.header}>📅 Escalas</Text>
             <View style={styles.card}>
-              <Text style={styles.cardSubtitle}>Minha disponibilidade para escala</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 }}>
-                <TouchableOpacity
-                  style={[
-                    styles.dateButton,
-                    { marginBottom: 8 },
-                    membership?.availability === 'available' && styles.badgeGreen,
-                  ]}
-                  onPress={() => handleSetMyAvailability('available')}
-                >
-                  <Text
-                    style={[
-                      styles.dateButtonText,
-                      membership?.availability === 'available' && { color: '#fff' },
-                    ]}
-                  >
-                    ✅ Disponível
+              <Text style={styles.cardSubtitle}>Minha disponibilidade por escala</Text>
+              {selectedAvailabilitySchedule ? (
+                <>
+                  <Text style={{ color: '#cbd5e1', fontWeight: '600', marginTop: 6 }}>
+                    {selectedAvailabilitySchedule.role?.emoji} {selectedAvailabilitySchedule.role?.name} • {selectedAvailabilitySchedule.shift}
                   </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.dateButton,
-                    { marginBottom: 8 },
-                    membership?.availability === 'maybe' && styles.badgeYellow,
-                  ]}
-                  onPress={() => handleSetMyAvailability('maybe')}
-                >
-                  <Text
-                    style={[
-                      styles.dateButtonText,
-                      membership?.availability === 'maybe' && { color: '#fff' },
-                    ]}
-                  >
-                    ❓ Talvez
+                  <Text style={{ color: '#94a3b8', marginTop: 4 }}>
+                    Data: {formatDateBR(selectedAvailabilitySchedule.eventDate)}
                   </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.dateButton,
-                    { marginBottom: 8 },
-                    membership?.availability === 'unavailable' && styles.badgeRed,
-                  ]}
-                  onPress={() => handleSetMyAvailability('unavailable')}
-                >
-                  <Text
-                    style={[
-                      styles.dateButtonText,
-                      membership?.availability === 'unavailable' && { color: '#fff' },
-                    ]}
-                  >
-                    ❌ Indisponível
-                  </Text>
-                </TouchableOpacity>
-              </View>
+                </>
+              ) : (
+                <Text style={{ color: '#94a3b8', marginTop: 6 }}>
+                  Selecione uma data com escala para definir disponibilidade.
+                </Text>
+              )}
+
+
+
             </View>
 
             {mySchedules.length > 0 && (
@@ -1206,99 +1305,116 @@ export default function App() {
 
             {membership?.role === 'admin' && showNewScheduleForm && (
               <View style={styles.card}>
-                {Platform.OS === 'web' ? (
-                  <View style={{ marginBottom: 12 }}>
-                    <Text style={{ fontSize: 13, fontWeight: '700', marginBottom: 6, color: '#94a3b8' }}>
-                      Data da escala
-                    </Text>
-                    <input
-                      type="date"
-                      value={newScheduleDate}
-                      onChange={(e) => setNewScheduleDate(e.target.value)}
-                      disabled={submitting}
-                      style={{
-                        width: '100%',
-                        background: '#111827',
-                        border: '1px solid #334155',
-                        color: '#e2e8f0',
-                        borderRadius: 12,
-                        padding: '12px 13px',
-                        fontSize: 15,
-                        outline: 'none',
-                      }}
-                    />
-                  </View>
-                ) : (
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Data da escala (AAAA-MM-DD)"
-                    value={newScheduleDate}
-                    onChangeText={setNewScheduleDate}
-                    editable={!submitting}
+                <Text style={styles.cardTitle}>➕ Nova Escala</Text>
+
+                <Text style={styles.cardSubtitle}>📅 Data da escala</Text>
+                <View style={{ marginBottom: 12, borderRadius: 12, overflow: 'hidden' }}>
+                  <Calendar
+                    theme={{
+                      backgroundColor: '#111827',
+                      calendarBackground: '#111827',
+                      textSectionTitleColor: '#cbd5e1',
+                      selectedDayBackgroundColor: '#0f62fe',
+                      selectedDayTextColor: '#fff',
+                      todayTextColor: '#0f62fe',
+                      dayTextColor: '#e5e7eb',
+                      textDisabledColor: '#334155',
+                      monthTextColor: '#f1f5f9',
+                      arrowColor: '#0f62fe',
+                      textDayFontWeight: '600',
+                      textMonthFontWeight: 'bold',
+                      textDayHeaderFontWeight: '600',
+                    }}
+                    onDayPress={(day) => setNewScheduleDate(day.dateString)}
+                    markedDates={newScheduleDate ? { [newScheduleDate]: { selected: true } } : {}}
+                    enableSwipeMonths
                   />
-                )}
-                <TextInput
-                  style={styles.input}
-                  placeholder="Turno (ex: Manhã, Tarde, Noite)"
-                  value={newScheduleShift}
-                  onChangeText={setNewScheduleShift}
-                  editable={!submitting}
-                />
-
-                <Text style={{ fontSize: 13, fontWeight: '700', marginBottom: 6, color: '#94a3b8' }}>Função</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10 }}>
-                  {roles.map((role) => (
-                    <TouchableOpacity
-                      key={role.id}
-                      style={{
-                        marginRight: 8,
-                        marginBottom: 8,
-                        borderRadius: 20,
-                        paddingHorizontal: 12,
-                        paddingVertical: 8,
-                        backgroundColor: newScheduleRoleId === role.id ? '#0f62fe' : '#1e293b',
-                      }}
-                      onPress={() => setNewScheduleRoleId(role.id)}
-                    >
-                      <Text style={{ color: newScheduleRoleId === role.id ? '#fff' : '#cbd5e1', fontWeight: '700' }}>
-                        {role.emoji} {role.name}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
                 </View>
 
-                <Text style={{ fontSize: 13, fontWeight: '700', marginBottom: 6, color: '#94a3b8' }}>Pessoa</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10 }}>
-                  {groupUsers.map((member) => (
-                    <TouchableOpacity
-                      key={member.id}
-                      style={{
-                        marginRight: 8,
-                        marginBottom: 8,
-                        borderRadius: 20,
-                        paddingHorizontal: 12,
-                        paddingVertical: 8,
-                        backgroundColor: newScheduleAssignedUserId === member.id ? '#0f62fe' : '#1e293b',
-                      }}
-                      onPress={() => setNewScheduleAssignedUserId(member.id)}
-                    >
-                      <Text style={{ color: newScheduleAssignedUserId === member.id ? '#fff' : '#cbd5e1', fontWeight: '700' }}>
-                        {member.name}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                <Text style={styles.cardSubtitle}>Selecionada</Text>
+                <Text style={{ fontSize: 15, color: '#e5e7eb', marginBottom: 12, fontWeight: '600' }}>
+                  {newScheduleDate ? formatDateBR(newScheduleDate) : 'Nenhuma data escolhida'}
+                </Text>
+
+                <Text style={styles.cardSubtitle}>⏰ Turno</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 12 }}>
+                  {['Manhã', 'Tarde', 'Noite'].map((shift) => {
+                    const active = newScheduleShift === shift;
+                    return (
+                      <TouchableOpacity
+                        key={shift}
+                        style={[
+                          styles.dateButton,
+                          { marginBottom: 8 },
+                          active && styles.dateButtonActive,
+                        ]}
+                        onPress={() => setNewScheduleShift(shift)}
+                      >
+                        <Text style={[styles.dateButtonText, active && styles.dateButtonTextActive]}>{shift}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
 
+                <Text style={styles.cardSubtitle}>🎪 Função</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 12 }}>
+                  {roles.map((role) => {
+                    const active = newScheduleRoleId === role.id;
+                    return (
+                      <TouchableOpacity
+                        key={role.id}
+                        style={[
+                          styles.dateButton,
+                          { marginBottom: 8 },
+                          active && styles.dateButtonActive,
+                        ]}
+                        onPress={() => setNewScheduleRoleId(role.id)}
+                      >
+                        <Text style={[styles.dateButtonText, active && styles.dateButtonTextActive]}>
+                          {role.emoji} {role.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.cardSubtitle}>👤 Pessoa</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 12 }}>
+                  {groupUsers.map((member) => {
+                    const active = newScheduleAssignedUserId === member.id;
+                    return (
+                      <TouchableOpacity
+                        key={member.id}
+                        style={[
+                          styles.dateButton,
+                          { marginBottom: 8 },
+                          active && styles.dateButtonActive,
+                        ]}
+                        onPress={() => setNewScheduleAssignedUserId(member.id)}
+                      >
+                        <Text style={[styles.dateButtonText, active && styles.dateButtonTextActive]}>
+                          {member.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.cardSubtitle}>📝 Serviço</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="Nome do serviço (opcional)"
+                  placeholder="Nome do serviço"
+                  placeholderTextColor="#7c8aa3"
                   value={newScheduleServiceName}
                   onChangeText={setNewScheduleServiceName}
                   editable={!submitting}
                 />
+
+                <Text style={styles.cardSubtitle}>📋 Observações</Text>
                 <TextInput
-                  style={[styles.input, { minHeight: 72, textAlignVertical: 'top' }]}
-                  placeholder="Observações (opcional)"
+                  style={[styles.input, { minHeight: 90, textAlignVertical: 'top' }]}
+                  placeholder="Observações da escala"
+                  placeholderTextColor="#7c8aa3"
                   value={newScheduleNotes}
                   onChangeText={setNewScheduleNotes}
                   editable={!submitting}
@@ -1306,7 +1422,15 @@ export default function App() {
                 />
 
                 <TouchableOpacity style={styles.button} onPress={handleCreateSchedule} disabled={submitting}>
-                  {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>✅ Salvar Escala</Text>}
+                  {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>✅ Criar Escala</Text>}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.button, styles.buttonSecondary]}
+                  onPress={() => setShowNewScheduleForm(false)}
+                  disabled={submitting}
+                >
+                  <Text style={styles.buttonText}>Cancelar</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -1314,40 +1438,81 @@ export default function App() {
             <Text style={{ fontSize: 14, fontWeight: '600', marginBottom: 8, color: '#94a3b8' }}>
               📆 Escolha a data:
             </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
-              {uniqueDates.map((date) => (
-                <TouchableOpacity
-                  key={date}
-                  style={[
-                    styles.dateButton,
-                    selectedScheduleDate === date && styles.dateButtonActive,
-                  ]}
-                  onPress={() => setSelectedScheduleDate(date)}
-                >
-                  <Text
-                    style={[
-                      styles.dateButtonText,
-                      selectedScheduleDate === date && styles.dateButtonTextActive,
-                    ]}
-                  >
-                    {formatDateBR(date)}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+            <View style={{ marginBottom: 16, borderRadius: 12, overflow: 'hidden' }}>
+              <Calendar
+                theme={{
+                  backgroundColor: '#111827',
+                  calendarBackground: '#111827',
+                  textSectionTitleColor: '#cbd5e1',
+                  selectedDayBackgroundColor: '#0f62fe',
+                  selectedDayTextColor: '#fff',
+                  todayTextColor: '#0f62fe',
+                  dayTextColor: '#e5e7eb',
+                  textDisabledColor: '#334155',
+                  monthTextColor: '#f1f5f9',
+                  arrowColor: '#0f62fe',
+                  textDayFontWeight: '600',
+                  textMonthFontWeight: 'bold',
+                  textDayHeaderFontWeight: '600',
+                  textDayFontSize: 15,
+                  textMonthFontSize: 18,
+                  textDayHeaderFontSize: 13,
+                }}
+                onDayPress={day => setSelectedScheduleDate(day.dateString)}
+                markedDates={selectedScheduleDate ? { [selectedScheduleDate]: { selected: true } } : {}}
+                minDate={uniqueDates.length > 0 ? uniqueDates[0] : undefined}
+                maxDate={uniqueDates.length > 0 ? uniqueDates[uniqueDates.length - 1] : undefined}
+                disableAllTouchEventsForDisabledDays={true}
+                disabledByDefault={true}
+                // Só habilita os dias que têm escala
+                enableSwipeMonths={true}
+                dayComponent={({ date, state }) => {
+                  const isEnabled = uniqueDates.includes(date.dateString);
+                  return (
+                    <TouchableOpacity
+                      disabled={!isEnabled}
+                      onPress={() => isEnabled && setSelectedScheduleDate(date.dateString)}
+                      style={{
+                        backgroundColor:
+                          selectedScheduleDate === date.dateString ? '#0f62fe' : 'transparent',
+                        borderRadius: 999,
+                        padding: 6,
+                        opacity: isEnabled ? 1 : 0.3,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color:
+                            selectedScheduleDate === date.dateString
+                              ? '#fff'
+                              : isEnabled
+                              ? '#e5e7eb'
+                              : '#334155',
+                          fontWeight: '600',
+                          fontSize: 15,
+                          textAlign: 'center',
+                        }}
+                      >
+                        {date.day}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                }}
+              />
+            </View>
 
             {filteredSchedules.length === 0 ? (
               <View style={styles.card}>
                 <Text style={{ textAlign: 'center', color: '#94a3b8' }}>📭 Nenhuma escala para esta data</Text>
               </View>
             ) : (
-              filteredSchedules.map((schedule) => {
+              filteredSchedules.map((schedule, idx) => {
                 const availability = findAvailabilityBySchedule(schedule);
                 const availabilityMeta = getAvailabilityMeta(availability);
 
                 return (
                   <TouchableOpacity
-                    key={schedule.id}
+                    key={schedule.id || schedule._id || idx}
                     style={styles.scheduleCard}
                     onPress={() => {
                       setSelectedSchedule(schedule);
@@ -1436,9 +1601,9 @@ export default function App() {
       {/* TAB BAR */}
       <View style={styles.tabBar}>
         {Object.entries({ Sala: TABS.SALA, Funções: TABS.FUNCOES, Escalas: TABS.ESCALAS, Perfil: TABS.PERFIL }).map(
-          ([label, tabName]) => (
+          ([label, tabName], idx) => (
             <TouchableOpacity
-              key={tabName}
+              key={tabName || idx}
               style={[styles.tabButton, tab === tabName && styles.tabButtonActive]}
               onPress={() => setTab(tabName)}
             >
@@ -1464,6 +1629,7 @@ export default function App() {
               (() => {
                 const availability = findAvailabilityBySchedule(selectedSchedule);
                 const availabilityMeta = getAvailabilityMeta(availability);
+                const myAvailabilityOnModal = getScheduleAvailabilityFromMembership(selectedSchedule?.id);
 
                 return (
               <>
@@ -1484,6 +1650,8 @@ export default function App() {
 
                   <Text style={styles.cardSubtitle}>📍 Disponibilidade</Text>
                   <Text style={[styles.badge, availabilityMeta.style, { marginBottom: 12 }]}>● {availabilityMeta.label}</Text>
+
+
 
                   <Text style={styles.cardSubtitle}>⏰ Turno</Text>
                   <Text style={{ fontSize: 16, fontWeight: '600', color: '#e5e7eb', marginBottom: 12 }}>
@@ -1527,10 +1695,11 @@ export default function App() {
                   )}
                 </View>
 
-                {membership?.role === 'admin' && (
+                {membership?.role === 'admin' && selectedSchedule && (selectedSchedule.id || selectedSchedule._id) && (
                   <TouchableOpacity
                     style={[styles.button, styles.buttonDanger]}
                     onPress={() => {
+                      const scheduleId = selectedSchedule.id || selectedSchedule._id;
                       Alert.alert('Confirmar', 'Deletar escala?', [
                         { text: 'Cancelar', style: 'cancel' },
                         {
@@ -1538,12 +1707,20 @@ export default function App() {
                           style: 'destructive',
                           onPress: async () => {
                             try {
-                              await api.delete(`/schedules/${selectedSchedule.id}`);
+                              await api.delete(`/api/schedules/${scheduleId}`);
                               setShowScheduleDetail(false);
-                              await refreshData();
-                              Alert.alert('Sucesso', 'Escala deletada');
+                              setTimeout(async () => {
+                                await refreshData();
+                                Alert.alert('Sucesso', 'Escala deletada');
+                              }, 200);
                             } catch (err) {
-                              Alert.alert('Erro', err.message || 'Falha ao deletar');
+                              let msg = 'Falha ao deletar';
+                              if (err.response && err.response.data && err.response.data.error) {
+                                msg = err.response.data.error;
+                              } else if (err.message) {
+                                msg = err.message;
+                              }
+                              Alert.alert('Erro', msg);
                             }
                           },
                         },
@@ -1556,7 +1733,8 @@ export default function App() {
               </>
                 );
               })()
-            )}
+
+              )}
             </ScrollView>
           </SafeAreaView>
         </LinearGradient>
